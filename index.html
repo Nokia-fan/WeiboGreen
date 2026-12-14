@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline';script-src 'unsafe-inline';img-src https://*.sinaimg.cn https://*.weibocdn.com data:"
+  /><title>WeiboGreen</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f5f6;
+      color: #303133;
+      font:
+        14px/1.6 'Microsoft YaHei UI',
+        sans-serif;
+      --g: #ef6700;
+      --line: #e7e8ea;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 7px 13px;
+      background: white;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: #fff6ed;
+      border-color: #ffb078;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    .main {
+      color: white;
+      background: var(--g);
+      border-color: var(--g);
+      font-weight: 600;
+    }
+    .main:hover {
+      background: #dc5500;
+    }
+    .link {
+      color: var(--g);
+      background: none;
+      border: 0;
+      padding: 5px 7px;
+    }
+    .row,
+    header,
+    footer,
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .grow {
+      flex: 1;
+      min-width: 0;
+    }
+    header,
+    footer {
+      background: white;
+      padding: 14px 26px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      font-size: 20px;
+      letter-spacing: -0.6px;
+      font-weight: 700;
+    }
+    .brand svg {
+      width: 35px;
+    }
+    .muted,
+    small {
+      font-size: 12px;
+      color: #85878c;
+    }
+    .tag {
+      font-size: 12px;
+      background: #fff1e5;
+      border-radius: 7px;
+      padding: 4px 9px;
+      color: var(--g);
+    }
+    #shell {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(268px, 34%) minmax(0, 1fr);
+      gap: 16px;
+      padding: 18px 24px;
+      min-height: 0;
+      flex: 1;
+    }
+    section {
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: white;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .pad {
+      padding: 17px;
+    }
+    .sep {
+      border-bottom: 1px solid var(--line);
+    }
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    h3 {
+      font-size: 15px;
+    }
+    .scroll {
+      overflow: auto;
+      min-height: 0;
+      flex: 1;
+    }
+    input[type='text'] {
+      width: 100%;
+      background: #f6f7f8;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px 12px;
+    }
+    input:focus {
+      outline: 2px solid #ffbb85;
+    }
+    input[type='checkbox'] {
+      accent-color: var(--g);
+      width: 16px;
+      height: 16px;
+      flex: none;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #list .item {
+      display: flex;
+      padding: 13px 10px;
+      gap: 9px;
+      align-items: center;
+      border-bottom: 1px solid #f0f0f0;
+      cursor: pointer;
+    }
+    #list .item:hover,
+    .active {
+      background: #fff5ec;
+    }
+    .active {
+      box-shadow: inset 3px 0 var(--g);
+    }
+    .clip {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item p {
+      font-size: 13px;
+      color: #707278;
+    }
+    .center {
+      text-align: center;
+      color: #8c8c8c;
+      padding: 14% 15px;
+    }
+    .center svg {
+      width: 76px;
+      display: block;
+      margin: 0 auto 18px;
+    }
+    .center h2 {
+      color: #333333;
+      margin-bottom: 7px;
+    }
+    #reader {
+      padding: 18px 22px;
+    }
+    .body {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 15px;
+      line-height: 1.9;
+      margin: 14px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .grid img {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 8px;
+      cursor: zoom-in;
+      background: #f3f4f5;
+    }
+    .version {
+      background: #fff7ef;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 12px 0;
+    }
+    .version select {
+      max-width: 100%;
+      width: 100%;
+      margin-top: 5px;
+    }
+    .warn {
+      color: #97510f;
+      background: #fff5e4;
+      padding: 8px 11px;
+      margin: 8px 0;
+      border-radius: 7px;
+      overflow-wrap: anywhere;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 10px 24px;
+    }
+    .full {
+      width: 100%;
+    }
+    #log {
+      max-height: 120px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+    }
+    .bar {
+      background: #f8f8f9;
+      padding: 10px 16px;
+    }
+    .right {
+      margin-left: auto;
+    }
+    #status {
+      font-size: 13px;
+    }
+    dialog {
+      max-width: 94vw;
+      max-height: 94vh;
+      border: 0;
+      border-radius: 14px;
+    }
+    dialog img {
+      display: block;
+      max-width: 88vw;
+      max-height: 84vh;
+      object-fit: contain;
+    }
+    dialog::backdrop {
+      background: #191919d9;
+    }
+    article + article {
+      border-left: 3px solid #ffcca6;
+      margin-top: 18px;
+      padding-left: 15px;
+    }
+    #result {
+      color: var(--g);
+      font-size: 13px;
+    }
+    button[hidden],
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 905px) {
+      main {
+        padding: 10px;
+        gap: 9px;
+      }
+      header,
+      footer {
+        padding: 10px 14px;
+      }
+      .pad,
+      #reader {
+        padding: 12px;
+      }
+      .row {
+        gap: 6px;
+      }
+      button {
+        padding: 6px 9px;
+      }
+      .optional {
+        display: none;
+      }
+    }
+
+    header {
+      height: 60px;
+      padding: 0 18px;
+      gap: 14px;
+      border-top: 3px solid #ff8200;
+      flex: none;
+    }
+    .brand {
+      font-size: 18px;
+      gap: 7px;
+      margin-right: 5px;
+    }
+    .brand svg {
+      width: 30px;
+    }
+    header button {
+      border: none;
+      background: none;
+      padding: 8px 10px;
+      font-weight: 500;
+    }
+    header .chosen {
+      color: #ec6400;
+      background: #fff1e3;
+      font-weight: 700;
+    }
+    #account {
+      max-width: 145px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    #clear {
+      color: #888;
+      font-size: 12px;
+    }
+    #nav {
+      height: 49px;
+      flex: none;
+      padding: 5px 18px;
+      gap: 7px;
+      background: white;
+      border-bottom: 1px solid #eee;
+    }
+    #nav button {
+      border-radius: 18px;
+      font-size: 13px;
+      padding: 6px 13px;
+    }
+    #nav input {
+      height: 32px;
+      max-width: 355px;
+      border-radius: 23px;
+      background: #f5f5f5;
+    }
+    #nav .icon {
+      font-size: 18px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: none;
+      color: #555;
+    }
+    #nav .icon:hover {
+      color: #f60;
+    }
+    #nav .grow {
+      min-width: 120px;
+    }
+    .main {
+      background: #ff7900;
+      border-color: #ff7900;
+    }
+    #welcome {
+      padding: 60px;
+      text-align: center;
+      color: #999;
+    }
+    #slogan {
+      color: #ff7900;
+    }
+    .webmode main,
+    .webmode footer {
+      display: none;
+    }
+    #domain {
+      max-width: 145px;
+    }
+    #favTotal {
+      font-size: 12px;
+      color: #999;
+      margin-left: 6px;
+    }
+    #shell:not(.webmode) #nav,
+    #shell:not(.webmode) #welcome {
+      display: none;
+    }
+    #nav .pale {
+      color: #de5a00;
+      border-color: #ffd3ae;
+      background: #fff6ee;
+    }
+    #shell.library main {
+      display: block;
+    }
+    #shell.library main > section:first-child {
+      height: 100%;
+    }
+    #shell.library main > section:last-child {
+      display: none;
+    }
+    .library #list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+      padding: 14px;
+      background: #fafafa;
+      align-content: start;
+    }
+    .library #list .item {
+      border: 1px solid #eee;
+      border-radius: 12px;
+      background: white;
+      padding: 13px;
+      min-height: 110px;
+    }
+    .library #list .item:hover,
+    .library #list .item.active {
+      background: #fff7ee;
+      border-color: #ffdaba;
+    }
+    .library .item p {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      margin-top: 5px;
+      overflow-wrap: anywhere;
+    }
+    .thumb {
+      width: 70px;
+      height: 82px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+    #shell:not(.library) .thumb {
+      display: none;
+    }
+    .library main > section:first-child > .pad:first-child {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 12px 18px;
+    }
+    .library main > section:first-child > .pad:first-child > div:last-child {
+      flex: 1;
+      margin: 0 !important;
+    }
+    .library #batch {
+      max-width: 230px;
+    }
+    .library #list .center {
+      grid-column: 1/-1;
+      padding: 50px 8px;
+    }
+    #shell:not(.library) #scan {
+      display: none;
+    }
+    .library #scan {
+      color: #c84a00;
+      background: #fff6ee;
+      border-color: #ffc69d;
+    }
+    #hint {
+      max-width: 185px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .library #retry {
+      margin-left: auto;
+    }
+  </style>
+  <div id="shell">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 40 40">
+          <rect width="40" height="40" fill="#ef6700" rx="12" />
+          <path
+            d="M9 12l5 17 6-12 6 12 5-17"
+            fill="none"
+            stroke="white"
+            stroke-width="3.5"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+          <circle cx="20" cy="10" r="3" fill="#f7c576" /></svg
+        >WeiboGreen
+      </div>
+      <button id="tabWeb">浏览微博</button
+      ><button id="tabFav">我的收藏<span id="favTotal"></span></button
+      ><button id="tabRead">阅读与下载</button>
+      <div class="grow"></div>
+      <span id="account" class="tag">检查登录中</span><button id="login" class="link">登录微博</button
+      ><button id="clear" class="link">清除登录</button>
+    </header>
+    <div class="row" id="nav">
+      <button id="back" class="icon" title="后退">←</button
+      ><button id="forward" class="icon" title="前进">→</button
+      ><button id="reload" class="icon" title="刷新网页">↻</button> <button id="home">首页</button
+      ><button id="hot">热门</button><button id="webFav">网页收藏</button>
+      <input id="search" type="text" class="grow" placeholder="搜索微博，或粘贴博文链接" /><button
+        id="go"
+        class="pale"
+      >
+        搜索
+      </button>
+      <div class="grow clip muted" id="domain">weibo.com</div>
+      <button id="take" class="main">读取当前博文</button>
+    </div>
+    <div id="welcome">正在打开微博…</div>
+    <main>
+      <section>
+        <div class="pad sep">
+          <div class="row">
+            <h2 class="grow">我的收藏</h2>
+            <button id="refresh" class="link">刷新</button><button id="all">加载全部</button>
+          </div>
+          <div style="margin-top: 10px">
+            <input id="filter" type="text" placeholder="筛选已加载的作者或正文" />
+          </div>
+        </div>
+        <div class="row bar">
+          <label><input type="checkbox" id="check" />全选</label><small id="count" class="grow"></small
+          ><button class="link" id="more">下一页</button>
+        </div>
+        <div id="list" class="scroll"></div>
+        <div class="pad row sep">
+          <button id="batch" class="main grow">下载所选</button
+          ><button id="scan" title="忽略筛选，从第一页开始，只下载带媒体的收藏">
+            扫描并下载全部媒体</button
+          ><button id="retry" hidden>重试失败</button>
+        </div>
+      </section>
+      <section>
+        <div class="pad sep">
+          <div class="row">
+            <input class="grow" id="link" type="text" placeholder="粘贴微博链接或博文 ID" /><button
+              id="read"
+              class="main"
+            >
+              读取</button
+            ><button id="current" title="读取内置微博窗口当前打开的博文">取当前页</button>
+          </div>
+        </div>
+        <div class="scroll" id="reader">
+          <div class="center">
+            <svg viewBox="0 0 80 72">
+              <path d="M8 17q0-6 6-6h21l8 8h23q6 0 6 6v32q0 5-5 5H13q-5 0-5-5Z" fill="#ffd3ab" />
+              <rect
+                x="19"
+                y="7"
+                width="42"
+                height="44"
+                rx="5"
+                transform="rotate(7 40 27)"
+                fill="#fff"
+                stroke="#f88939"
+                stroke-width="2"
+              />
+              <path
+                d="M26 18l25 3m-26 5 18 2"
+                stroke="#f88939"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+              <rect x="5" y="32" width="70" height="32" rx="7" fill="#ff8200" />
+              <path
+                d="M40 39v16m-6-6 6 6 6-6"
+                fill="none"
+                stroke="white"
+                stroke-width="3"
+                stroke-linecap="round"
+              />
+            </svg>
+            <h2>打开一条微博</h2>
+            <p>在网页点「读取归档」，也可以从左侧选择收藏。</p>
+            <p>遇到已编辑的微博，可以对照不同版本的配图。</p>
+          </div>
+        </div>
+        <div class="row pad">
+          <button class="link" id="online" disabled>查看原文</button
+          ><button id="history" disabled>检查编辑记录</button>
+          <div class="grow"></div>
+          <button class="main" id="save" disabled>下载这条</button>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="row full">
+        <label><input id="pack" type="checkbox" checked />直接打包</label
+        ><label title="只对下一次任务生效，执行前会确认。已存在、失败、缺失或有警告的博文保留收藏。"
+          ><input id="unfav" type="checkbox" autocomplete="off" />下载成功后取消收藏</label
+        ><label title="关掉后即使有相同归档，也另存到带数字后缀的新目录"
+          ><input id="skipExisting" type="checkbox" checked />跳过已有</label
+        ><span id="hint" class="muted optional"></span
+        ><span id="path" class="grow clip muted" style="text-align: right"></span
+        ><button id="browse" class="link">更改目录</button><button id="open">打开目录</button>
+      </div>
+      <div class="row full">
+        <div id="status" class="grow clip">就绪</div>
+        <button id="stop" hidden>停止</button><button class="link" id="logs">任务记录</button
+        ><button class="muted link" id="about">许可</button>
+      </div>
+      <div id="log" class="full" hidden></div>
+    </footer>
+  </div>
+  <dialog id="zoom"><img id="large" /></dialog>
+  <script>
+    /*CORE*/
+    /*APP*/
+  </script>
+</html>
