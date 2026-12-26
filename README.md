@@ -15,6 +15,10 @@
 
 需要 Windows x64、.NET Framework 4.8 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。无需安装浏览器扩展、Node.js 或 FFmpeg。
 
+## 离线查阅
+
+用 Edge 或 Chrome 打开 [archive.html](archive.html)（可从源码单独保存），点「选择归档目录」，选择「微博收藏归档」。可以搜索作者、正文和博文 ID，筛出缺失媒体的记录，点开一条查看原文和本地图片、视频。无需启动 EXE 或登录。详见[使用说明](使用说明.md#离线查阅)。
+
 ## 一条微博，一个文件夹
 
 默认开启「直接打包」。即使只有一张图，也会给它单独建目录。

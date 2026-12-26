@@ -9,6 +9,10 @@ if ($ExtensionScript) {
     if ($LASTEXITCODE) { throw 'Extension comparison failed' }
 }
 & "$PSScriptRoot/build.ps1"
+$viewer = Join-Path $PSScriptRoot 'dist/archive.html'
+if ((Get-FileHash -LiteralPath $viewer).Hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot/archive.html").Hash) {
+    throw 'Offline archive viewer differs from source'
+}
 $exe = Join-Path $PSScriptRoot 'dist/WeiboGreen.exe'
 $work = Join-Path $PSScriptRoot ('.build/check-' + [guid]::NewGuid().ToString('N'))
 function Invoke-DesktopCheck([string] $Name, [string] $Flag, [string[]] $Expected) {

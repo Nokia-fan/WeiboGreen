@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>离线归档 · WeiboGreen</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #303133; background: #f4f5f6; font: 15px/1.65 'Microsoft YaHei UI', sans-serif }
+  main { max-width: 910px; margin: 5vh auto; padding: 0 18px }
+  header, nav:not([hidden]), .line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+  header, .line { justify-content: space-between }
+  h1 { font-size: 26px; margin: 0 }
+  h1 span, a { color: #b14c00 }
+  p, small, #count { color: #686c72 }
+  button, select, input {
+    background: white; border: 1px solid #dfe0e3; border-radius: 9px; color: inherit;
+    font: inherit; padding: 8px 14px; cursor: pointer
+  }
+  button:hover { border-color: #ef6700; background: #fff9f4 }
+  #choose { color: white; background: #cc5400; border-color: #cc5400; font-weight: bold }
+  #choose:hover { background: #af4700 }
+  input { flex: 1 1 265px; min-width: 0; cursor: text }
+  #count { margin: 20px 0 10px; font-size: 14px }
+  #list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) }
+  #list button { text-align: left; padding: 15px 20px; overflow-wrap: anywhere }
+  .preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 5px 0 }
+  .warning { color: #a64200 }
+  #more { margin: 14px auto; width: 100% }
+  dialog { width: min(740px, 95%); max-height: 90vh; border: none; border-radius: 14px; padding: 0; color: inherit }
+  dialog::backdrop { background: #18233385 }
+  dialog header { position: sticky; top: 0; background: white; border-bottom: 1px solid #eee; padding: 12px 20px; z-index: 1 }
+  article { padding: 18px 20px; overflow-wrap: anywhere }
+  h2 { font-size: 20px; margin: 0 }
+  .text { white-space: pre-wrap; margin: 14px 0 22px }
+  img, video { display: block; margin: 8px auto; max-width: 100%; max-height: 65vh; border-radius: 6px }
+  section { padding: 14px 0; border-top: 1px solid #eee }
+  @media (max-width: 480px) {
+    main { margin: 20px auto; padding: 0 12px }
+    h1 { font-size: 21px }
+    #list button, article { padding: 12px }
+  }
+</style>
+<main>
+  <header>
+    <h1><span>WeiboGreen</span> 离线归档</h1>
+    <button id="choose">选择归档目录</button>
+    <button id="cancel" hidden>取消读取</button>
+    <input type="file" id="folder" webkitdirectory multiple hidden>
+  </header>
+  <p>请选择「微博收藏归档」或单条打包目录。文件只在本页读取，关闭页面后索引即清除。</p>
+  <nav hidden>
+    <input id="search" type="search" aria-label="搜索归档" placeholder="搜索作者、正文或博文 ID" autocomplete="off">
+    <select id="filter" aria-label="筛选归档">
+      <option value="all">全部归档</option>
+      <option value="media">含媒体</option>
+      <option value="text">纯文字</option>
+      <option value="issue">需检查</option>
+    </select>
+    <button id="reset">重置筛选</button>
+    <button id="clear">清空索引</button>
+  </nav>
+  <div id="count" role="status">无需登录。浏览器如提示上传文件夹，请确认选中的是自己的归档。</div>
+  <div id="list"></div>
+  <button id="more" hidden>显示更多</button>
+</main>
+<dialog aria-label="归档详情">
+  <header><strong>本地原文</strong><button id="close" autofocus>关闭</button></header>
+  <article></article>
+</dialog>
+<script>
+  'use strict'
+  const $ = (selector) => document.querySelector(selector)
+  const folder = $('#folder'), dialog = $('dialog'), article = $('article')
+  const urls = []
+  let entries = [], skipped = 0, limit = 30, reading = 0
+
+  function add(parent, tag, text, style = '') {
+    const el = document.createElement(tag)
+    el.className = style
+    el.textContent = text
+    parent.append(el)
+    return el
+  }
+
+  // Match Program.Safe for the author directory in split archives.
+  function authorFolder(name) {
+    let s = name.replace(/[\x00-\x1f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g, '_').trim().slice(0, 36)
+    s = s.replace(/[\ud800-\udbff]$/, '').replace(/[ .]+$/, '')
+    return !s || /^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i.test(s) ? '_' + s : s
+  }
+
+  function parsePost(post, path, files, authorsByName) {
+    const { author, favoriteId, postId, text, dateStamp, media, posts, capturedAt } = post
+    if (post.schema !== 1 || typeof author !== 'string' || typeof text !== 'string' ||
+        typeof favoriteId !== 'string' || !/^[a-z0-9]+$/i.test(favoriteId) ||
+        !Array.isArray(media) || !Array.isArray(posts)) throw Error()
+    const date = typeof dateStamp === 'string' && /^\d{8}$/.test(dateStamp) ? dateStamp : '未知日期'
+    let directory = path.slice(0, -'post.json'.length)
+    if (path.startsWith('metadata/')) {
+      const stem = path.slice('metadata/'.length, -'.json'.length)
+      if (stem.split('_')[0] !== favoriteId) throw Error()
+      const name = authorFolder(author)
+      const actual = authorsByName.get(name.toLowerCase()) || name
+      directory = '媒体/' + actual + '/' + date + '_' + stem + '/'
+    }
+    const items = media.map(({ filename, bytes }) => {
+      if (typeof filename !== 'string' || !/^\d+\.(jpg|png|gif|webp|avif|mp4|webm|mov)$/i.test(filename))
+        return { error: '文件名无效' }
+      const file = files.get(directory + filename)
+      if (!file) return { error: filename + ' 缺失' }
+      if (!file.size || file.size !== bytes) return { error: filename + ' 大小不符' }
+      return { file }
+    })
+    const warning = !!post.warnings?.length || post.mediaComplete === false || post.fullTextComplete === false
+    const issue = warning || items.some((item) => item.error)
+    const authors = [...new Set(posts.map((p) => p?.author).filter((a) => typeof a === 'string').concat(author))]
+    const title = authors.join(' 转发自 ')
+    const search = [title, text, favoriteId, postId, date].join('\n').toLowerCase()
+    const captured = typeof capturedAt === 'string' ? Date.parse(capturedAt) : NaN
+    return { title, date, text, favoriteId, items, warning, issue, search, captured }
+  }
+
+  $('#choose').onclick = () => folder.click()
+  folder.onchange = async () => {
+    if (!folder.files.length) return
+    const request = ++reading
+    const files = new Map(), authorsByName = new Map()
+    for (const file of folder.files) {
+      const parts = file.webkitRelativePath.split('/')
+      // Only packed post.json can be mistaken for an unfinished export.
+      if (file.name === 'post.json' && /^\.wg-[a-f0-9]{20}$/i.test(parts.at(-2))) continue
+      files.set(parts.slice(1).join('/'), file)
+      // Windows may reuse an existing author's folder with different capitalization.
+      if (parts[1] === '媒体' && parts.length === 5) {
+        const name = parts[2], key = name.toLowerCase()
+        if (!authorsByName.has(key)) authorsByName.set(key, name)
+        else if (authorsByName.get(key) !== name) authorsByName.set(key, null)
+      }
+    }
+    folder.value = ''
+    $('#choose').hidden = true
+    $('#cancel').hidden = false
+    $('#cancel').focus()
+    $('nav').hidden = true
+    $('#list').replaceChildren()
+    $('#more').hidden = true
+    const next = []
+    let failed = 0
+    $('#count').textContent = '正在读取本地归档…'
+    for (const [path, file] of files) {
+      if (!/^(?:[^/]+\/)?post\.json$|^metadata\/[a-z0-9]+(?:_\d+)?\.json$/i.test(path)) continue
+      try {
+        next.push(parsePost(JSON.parse(await file.text()), path, files, authorsByName))
+      } catch {
+        failed++
+      }
+      if (request !== reading) return
+      const done = next.length + failed
+      if (done % 25 === 0) $('#count').textContent = '已读取 ' + done + ' 条记录…'
+    }
+    entries = next.sort((a, b) => (b.captured || 0) - (a.captured || 0))
+    skipped = failed
+    finishReading()
+    reset()
+  }
+
+  function finishReading() {
+    $('#cancel').hidden = true
+    $('#choose').hidden = false
+    $('nav').hidden = !entries.length
+    $('#choose').focus()
+  }
+
+  $('#cancel').onclick = () => {
+    reading++
+    finishReading()
+    render()
+    $('#count').textContent = '已取消读取。' + (entries.length ? $('#count').textContent : '')
+  }
+
+  function render() {
+    const query = $('#search').value.trim().toLowerCase(), filter = $('#filter').value
+    const matches = entries.filter((p) => p.search.includes(query) &&
+      (filter === 'all' || (filter === 'issue' ? p.issue : filter === (p.items.length ? 'media' : 'text'))))
+    let summary = '找到 ' + matches.length + ' / ' + entries.length + ' 条 · 按归档时间从新到旧'
+    if (!entries.length) summary = '未找到归档，请检查所选目录是否包含 post.json 或 metadata 文件夹。'
+    else if (!matches.length) summary = '没有匹配的归档，请检查关键词或重置筛选。'
+    $('#count').textContent = summary + (skipped ? ' · 跳过 ' + skipped + ' 个无法读取的记录' : '')
+    const list = $('#list')
+    list.replaceChildren()
+    for (const post of matches.slice(0, limit)) {
+      const card = add(list, 'button', '')
+      const line = add(card, 'span', '', 'line')
+      add(line, 'strong', post.title)
+      const time = Number.isFinite(post.captured) ? ' · 归档于 ' + new Date(post.captured).toLocaleString() : ''
+      add(line, 'small', post.date + time)
+      add(card, 'span', post.text || '（无正文）', 'preview')
+      const info = post.items.length ? post.items.length + ' 个媒体文件' : '纯文字'
+      add(card, 'small', info + ' · ' + post.favoriteId + (post.issue ? ' · 需检查' : ''), post.issue ? 'warning' : '')
+      card.onclick = () => openPost(post)
+    }
+    $('#more').hidden = matches.length <= limit
+  }
+
+  function reset() {
+    $('#search').value = ''
+    $('#filter').value = 'all'
+    update()
+  }
+
+  function update() {
+    limit = 30
+    render()
+  }
+
+  $('#search').oninput = $('#filter').onchange = update
+  $('#reset').onclick = reset
+  $('#more').onclick = () => {
+    limit += 30
+    render()
+    $('#list').children[limit - 30].focus()
+  }
+  $('#clear').onclick = () => {
+    entries = []
+    skipped = 0
+    reset()
+    $('nav').hidden = true
+    $('#count').textContent = '索引已清空，原文件仍保留在本地。'
+    $('#choose').focus()
+  }
+
+  function openPost(post) {
+    releasePost()
+    add(article, 'h2', post.title)
+    add(article, 'small', post.date + ' · ' + post.favoriteId)
+    if (Number.isFinite(post.captured)) add(article, 'small', ' · 归档于 ' + new Date(post.captured).toLocaleString())
+    add(article, 'div', post.text || '（无正文）', 'text')
+    if (post.warning) add(article, 'p', '归档时有警告或内容不完整。', 'warning')
+    for (const { file, error } of post.items) {
+      const row = add(article, 'section', '')
+      if (error) {
+        add(row, 'span', error, 'warning')
+        continue
+      }
+      const url = URL.createObjectURL(file)
+      urls.push(url)
+      const save = add(row, 'a', '另存原文件 · ' + file.name)
+      save.href = url
+      save.download = file.name
+      const video = /\.(mp4|webm|mov)$/i.test(file.name)
+      const preview = add(row, video ? 'video' : 'img', '')
+      if (video) {
+        preview.controls = true
+        preview.preload = 'metadata'
+      } else {
+        preview.alt = file.name
+        preview.loading = 'lazy'
+      }
+      preview.onerror = () => preview.replaceWith('无法预览，请检查文件或使用本地播放器。')
+      preview.src = url
+    }
+    dialog.showModal()
+    dialog.scrollTop = 0
+  }
+
+  $('#close').onclick = () => dialog.close()
+  dialog.onclose = () => {
+    // The close event can arrive after another entry has opened.
+    if (!dialog.open) releasePost()
+  }
+
+  function releasePost() {
+    article.replaceChildren()
+    for (const url of urls) URL.revokeObjectURL(url)
+    urls.length = 0
+  }
+</script>
+</html>
