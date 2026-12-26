@@ -131,7 +131,7 @@ const WG = (() => {
   }
   const raw = (s) => s.longTextContent_raw || s.longTextContent || s.text_raw || plain(s.text)
   function stamp(v) {
-    let d = new Date(v)
+    let d = new Date(v ?? NaN)
     return isNaN(d)
       ? '未知日期'
       : d.getFullYear() +
