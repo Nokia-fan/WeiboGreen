@@ -17,3 +17,4 @@ $bytes=[IO.File]::ReadAllBytes("$PSScriptRoot/icon.png")
 [IO.File]::WriteAllBytes("$work/icon.ico",([byte[]](0,0,1,0,1,0,128,128,0,0,1,0,32,0)+[BitConverter]::GetBytes($bytes.Length)+[BitConverter]::GetBytes(22)+$bytes))
 & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /codepage:65001 /platform:x64 /target:winexe /optimize+ /out:dist/WeiboGreen.exe "/win32icon:$work/icon.ico" @refs "/resource:$work/w/runtimes/win-x64/native/WebView2Loader.dll,loader" /resource:index.html,index /resource:core.js,core /resource:app.js,app /resource:feed.js,feed /resource:unfavorite.js,unfavorite /resource:WebView2-LICENSE.txt,license /resource:LICENSE,mit Program.cs
 if($LASTEXITCODE){throw 'compile failed'}
+Copy-Item -LiteralPath archive.html -Destination dist/archive.html
