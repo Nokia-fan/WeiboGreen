@@ -21,6 +21,11 @@ async function read(s, history = [], extra = {}) {
     throw Error('无权限')
   })
 }
+test('发布时间为 null 时归档日期显示未知日期', async () => {
+  const x = W.plan(await read({ ...status, created_at: null }))
+  assert.equal(x.dateStamp, '未知日期')
+  assert.equal(x.posts[0].dateStamp, '未知日期')
+})
 test('电脑、移动端、数字 ID、分享文本', () => {
   for (const a of [
     'https://weibo.com/111/Abc123456?q=z',
