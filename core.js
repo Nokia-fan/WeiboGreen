@@ -253,9 +253,10 @@ const WG = (() => {
     let info = extract(s),
       pixels = 0
     for (const p of values(s.pic_infos)) {
-      pixels += Math.max(
-        ...[p.largest, p.original, p.large, p.mw2000, p].map((x) => (x?.width || 0) * (x?.height || 0)),
-      )
+      if (!p) continue
+      const usable = [p.largest, p.original, p.large, p.mw2000, p].filter((x) => url(x?.url || x))
+      if (usable.length)
+        pixels += Math.max(...usable.map((x) => (x?.width || 0) * (x?.height || 0)))
     }
     return {
       ...info,
@@ -268,14 +269,16 @@ const WG = (() => {
   }
   function prefer(a, b) {
     // Keep the newest in API order when visible quality is equal.
-    for (const k of ['n', 'videos', 'pixels', 'quality']) {
+    for (const k of ['n', 'videos', 'complete', 'pixels', 'quality']) {
       const score = (v) =>
         k === 'videos'
           ? v.media.filter((x) => x.type === 'video').length
-          : k === 'quality'
-            ? v.media.filter((x) => x.candidates.some((u) => /\/(large|original|largest)\//.test(u)))
-                .length
-            : v[k]
+          : k === 'complete'
+            ? -v.missing
+            : k === 'quality'
+              ? v.media.filter((x) => x.candidates.some((u) => /\/(large|original|largest)\//.test(u)))
+                  .length
+              : v[k]
       if (score(a) !== score(b)) return score(a) > score(b) ? a : b
     }
     return a
@@ -394,10 +397,45 @@ const WG = (() => {
           media.push({ ...m, index: media.length + 1, postId: p.postId, version })
       }
       for (const m of selected.media) append(m, selected.index)
-      if (selected.index && picks[i] == null)
-        for (const m of versions[0].media) {
-          if (m.type === 'video' && m.source !== 'pic-video') append(m, 0)
+      if (picks[i] == null) {
+        // Merge higher-quality/unmasked candidates for matching media IDs across versions.
+        const qualityRank = (u) =>
+          /\/(largest|original)\//.test(u) ? 3 : /\/(large|mw2000)\//.test(u) ? 2 : 1
+        for (const ver of versions) {
+          if (ver.index === selected.index) continue
+          for (const m of ver.media) {
+            const existing = media.find(
+              (v) =>
+                v.postId === p.postId &&
+                v.type === m.type &&
+                ((v.id && m.id && v.id === m.id) || v.candidates.some((u) => m.candidates.includes(u))),
+            )
+            if (existing) {
+              const merged = [...new Set([...existing.candidates, ...m.candidates])]
+              merged.sort((a, b) => qualityRank(b) - qualityRank(a))
+              existing.candidates = merged
+            }
+          }
         }
+        // Only backfill missing/blocked images from other versions when selected has gaps.
+        if (selected.missing > 0) {
+          let left = selected.missing
+          for (const ver of versions) {
+            if (ver.index === selected.index || left <= 0) continue
+            for (const m of ver.media) {
+              if (left <= 0) break
+              if (m.type !== 'image' || m.source === 'page-cover') continue
+              const before = media.length
+              append(m, ver.index)
+              if (media.length > before) left--
+            }
+          }
+        }
+        if (selected.index)
+          for (const m of versions[0].media) {
+            if (m.type === 'video' && m.source !== 'pic-video') append(m, 0)
+          }
+      }
       return {
         ...details,
         mediaVersion: selected.index,

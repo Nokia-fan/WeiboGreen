@@ -312,3 +312,28 @@ test('parseTimeMs 支持字符串与 10/13 位时间戳', () => {
   assert.equal(W.parseTimeMs('1700000000000'), 1700000000000)
   assert.equal(W.stamp('1700000000').length, 8)
 })
+test('同图数优先无缺失版本，并在缺失时从历史补全去重', async () => {
+  const now = {
+    ...status,
+    edit_count: 1,
+    pic_num: 2,
+    pic_ids: ['a', 'b'],
+    pic_infos: { a: pic('a'), b: {} },
+  }
+  const posts = await read(now, [
+    { pic_infos: { a: pic('a'), c: pic('c') } },
+  ])
+  const p = W.plan(posts)
+  assert.equal(p.posts[0].mediaVersion, 1)
+  assert.equal(p.media.length, 2)
+  assert.equal(p.mediaComplete, true)
+})
+test('匹配媒体 ID 时自动把历史更高清候选源排在前面', async () => {
+  const lowA = { bmiddle: { url: 'https://wx1.sinaimg.cn/bmiddle/a.jpg', width: 440, height: 440 } }
+  const hiA = { original: { url: 'https://wx1.sinaimg.cn/original/a.jpg', width: 2000, height: 2000 } }
+  const now = { ...status, edit_count: 1, pic_ids: ['a', 'b'], pic_infos: { a: lowA, b: pic('b') } }
+  const posts = await read(now, [{ pic_ids: ['a'], pic_infos: { a: hiA } }])
+  const p = W.plan(posts)
+  assert.equal(p.media.length, 2)
+  assert.equal(p.media[0].candidates[0], 'https://wx1.sinaimg.cn/original/a.jpg')
+})
