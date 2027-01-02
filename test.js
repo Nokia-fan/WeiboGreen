@@ -337,3 +337,49 @@ test('匹配媒体 ID 时自动把历史更高清候选源排在前面', async (
   assert.equal(p.media.length, 2)
   assert.equal(p.media[0].candidates[0], 'https://wx1.sinaimg.cn/original/a.jpg')
 })
+test('交叉屏蔽场景：当前版缺第7张、旧版缺第8张，拼回9/9并保序去重无误报', async () => {
+  const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9']
+  const makeInfos = (skip) => {
+    const out = {}
+    for (const id of ids) out[id] = id === skip ? {} : pic(id)
+    return out
+  }
+  const now = { ...status, edit_count: 1, pic_num: 9, pic_ids: ids, pic_infos: makeInfos('p7') }
+  const v1 = { pic_num: 9, pic_ids: ids, pic_infos: makeInfos('p8') }
+  const p = W.plan(await read(now, [v1]))
+  assert.equal(p.mediaComplete, true)
+  assert.equal(p.warnings.length, 0)
+  assert.equal(p.posts[0].backfilled, 1)
+  assert.equal(p.posts[0].remainingMissing, 0)
+  assert.deepEqual(
+    p.media.map((m) => m.id),
+    ids,
+  )
+  assert.equal(p.media[6].version, 1)
+})
+test('三版本拼图且含部分恢复时正确报告剩余缺失数', async () => {
+  const ids = ['p1', 'p2', 'p3', 'p4']
+  const mk = (skips) => {
+    const out = {}
+    for (const id of ids) out[id] = skips.includes(id) ? {} : pic(id)
+    return { pic_num: 4, pic_ids: ids, pic_infos: out }
+  }
+  const now = { ...status, edit_count: 2, ...mk(['p2', 'p4']) }
+  const v1 = mk(['p3', 'p4'])
+  const p = W.plan(await read(now, [v1]))
+  assert.equal(p.media.length, 3)
+  assert.equal(p.posts[0].backfilled, 1)
+  assert.equal(p.posts[0].remainingMissing, 1)
+  assert.equal(p.mediaComplete, false)
+  assert.match(p.warnings[0], /1 项/)
+})
+test('同 ID 图片在当前版被标记 pic_status 屏蔽时优先采用旧版未屏蔽原图', async () => {
+  const blocked = { ...pic('p1', 1200), pic_status: 1 }
+  const clean = { largest: { url: 'https://wx1.sinaimg.cn/large/p1_clean.jpg', width: 900, height: 900 } }
+  const now = { ...status, edit_count: 1, pic_ids: ['p1'], pic_infos: { p1: blocked } }
+  const v1 = { pic_ids: ['p1'], pic_infos: { p1: clean } }
+  const p = W.plan(await read(now, [v1]))
+  assert.equal(p.media.length, 1)
+  assert.equal(p.media[0].blocked, false)
+  assert.equal(p.media[0].candidates[0], 'https://wx1.sinaimg.cn/large/p1_clean.jpg')
+})

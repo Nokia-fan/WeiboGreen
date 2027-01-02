@@ -34,11 +34,13 @@ const WG = (() => {
   }
   function extract(s) {
     let media = [],
-      missing = 0
-    function add(type, source, choices, id) {
+      missing = 0,
+      missingIds = []
+    function add(type, source, choices, id, extra = {}) {
       let candidates = [...new Set(choices.map((x) => url(x?.url || x)).filter(Boolean))]
       if (!candidates.length) {
         missing++
+        if (id && type === 'image') missingIds.push(String(id))
         return
       }
       let prior = media.find(
@@ -48,13 +50,15 @@ const WG = (() => {
       )
       if (prior) {
         prior.candidates = [...new Set([...prior.candidates, ...candidates])]
+        if (extra.blocked === false) prior.blocked = false
         return
       }
-      media.push({ type, source, id: String(id || ''), candidates })
+      media.push({ type, source, id: String(id || ''), candidates, ...extra })
     }
     function picture(p, source, key) {
       if (!p) {
         missing++
+        if (key) missingIds.push(String(key))
         return
       }
       const variants = [p.largest, p.original, p.mw2000, p.large, p.pic_big].filter((v) =>
@@ -62,7 +66,14 @@ const WG = (() => {
       )
       const area = (v) => (+v?.width || 0) * (+v?.height || 0)
       variants.sort((a, b) => area(b) - area(a))
-      add('image', source, [...variants, p.url, p.bmiddle, p.thumbnail], p.pid || p.pic_id || key)
+      const blocked = +p.pic_status > 0
+      add(
+        'image',
+        source,
+        [...variants, p.url, p.bmiddle, p.thumbnail],
+        p.pid || p.pic_id || key,
+        blocked ? { blocked: true } : { blocked: false },
+      )
       if (p.video) add('video', 'pic-video', [p.video], p.pid || key)
     }
     function video(v, source) {
@@ -99,7 +110,7 @@ const WG = (() => {
     }
     const n = media.filter((x) => x.type === 'image' && x.source !== 'page-cover').length
     missing = Math.max(missing, (+s.pic_num || 0) - n)
-    return { media, missing, n }
+    return { media, missing, n, picIds: ids, missingIds: [...new Set(missingIds)] }
   }
   function favorites(data) {
     const d = data?.data
@@ -385,63 +396,117 @@ const WG = (() => {
         picks[i] == null ? versions.reduce(prefer) : versions.find((x) => x.index === picks[i])
       if (!selected) throw Error('手选的编辑记录已变化，请重新选择版本')
       warnings.push(...p.warnings)
-      if (selected.missing) warnings.push(p.author + ' 有 ' + selected.missing + ' 项媒体未提供可用地址')
+      const postMedia = []
+      let backfilled = 0
       function append(m, version) {
         if (
-          !media.some(
+          !postMedia.some(
             (v) =>
               v.type === m.type &&
-              ((v.id && v.id === m.id) || v.candidates.some((u) => m.candidates.includes(u))),
+              ((v.id && m.id && v.id === m.id) || v.candidates.some((u) => m.candidates.includes(u))),
           )
-        )
-          media.push({ ...m, index: media.length + 1, postId: p.postId, version })
+        ) {
+          postMedia.push({ ...m, postId: p.postId, version })
+          return true
+        }
+        return false
       }
       for (const m of selected.media) append(m, selected.index)
       if (picks[i] == null) {
-        // Merge higher-quality/unmasked candidates for matching media IDs across versions.
+        // Merge higher-quality/unblocked candidates for matching media IDs across versions.
         const qualityRank = (u) =>
           /\/(largest|original)\//.test(u) ? 3 : /\/(large|mw2000)\//.test(u) ? 2 : 1
         for (const ver of versions) {
           if (ver.index === selected.index) continue
           for (const m of ver.media) {
-            const existing = media.find(
+            const existing = postMedia.find(
               (v) =>
-                v.postId === p.postId &&
                 v.type === m.type &&
                 ((v.id && m.id && v.id === m.id) || v.candidates.some((u) => m.candidates.includes(u))),
             )
             if (existing) {
-              const merged = [...new Set([...existing.candidates, ...m.candidates])]
-              merged.sort((a, b) => qualityRank(b) - qualityRank(a))
+              const incomingUnblocked = existing.blocked && !m.blocked
+              const merged = incomingUnblocked
+                ? [...new Set([...m.candidates, ...existing.candidates])]
+                : [...new Set([...existing.candidates, ...m.candidates])]
+              if (incomingUnblocked) {
+                const unblockedSet = new Set(m.candidates)
+                merged.sort((a, b) => {
+                  const ub = (unblockedSet.has(b) ? 1 : 0) - (unblockedSet.has(a) ? 1 : 0)
+                  return ub !== 0 ? ub : qualityRank(b) - qualityRank(a)
+                })
+                existing.blocked = false
+                existing.version = ver.index
+              } else {
+                merged.sort((a, b) => qualityRank(b) - qualityRank(a))
+              }
               existing.candidates = merged
             }
           }
         }
-        // Only backfill missing/blocked images from other versions when selected has gaps.
+        // Backfill missing/blocked slots across ALL edit versions (exact ID match first, then fallback).
         if (selected.missing > 0) {
           let left = selected.missing
-          for (const ver of versions) {
-            if (ver.index === selected.index || left <= 0) continue
-            for (const m of ver.media) {
-              if (left <= 0) break
-              if (m.type !== 'image' || m.source === 'page-cover') continue
-              const before = media.length
-              append(m, ver.index)
-              if (media.length > before) left--
+          // Pass 1: exact missing slot IDs (prefer unblocked across versions).
+          for (const missId of selected.missingIds || []) {
+            if (left <= 0) break
+            const candidates = []
+            for (const ver of versions) {
+              if (ver.index === selected.index) continue
+              const found = ver.media.find(
+                (m) => m.type === 'image' && m.source !== 'page-cover' && m.id === missId,
+              )
+              if (found) candidates.push({ m: found, version: ver.index })
+            }
+            candidates.sort((a, b) => (a.m.blocked ? 1 : 0) - (b.m.blocked ? 1 : 0))
+            if (candidates.length && append(candidates[0].m, candidates[0].version)) {
+              backfilled++
+              left--
             }
           }
+          // Pass 2: any remaining gap from other unique images across versions (unblocked first).
+          for (const onlyUnblocked of [true, false]) {
+            if (left <= 0) break
+            for (const ver of versions) {
+              if (ver.index === selected.index || left <= 0) continue
+              for (const m of ver.media) {
+                if (left <= 0) break
+                if (m.type !== 'image' || m.source === 'page-cover') continue
+                if (onlyUnblocked && m.blocked) continue
+                if (append(m, ver.index)) {
+                  backfilled++
+                  left--
+                }
+              }
+            }
+          }
+        }
+        // Restore original slot order from picIds when available.
+        if (Array.isArray(selected.picIds) && selected.picIds.length) {
+          const slot = new Map(selected.picIds.map((id, idx) => [String(id), idx]))
+          postMedia.sort((a, b) => {
+            const sa = a.type === 'image' && slot.has(a.id) ? slot.get(a.id) : 1e6
+            const sb = b.type === 'image' && slot.has(b.id) ? slot.get(b.id) : 1e6
+            return sa - sb
+          })
         }
         if (selected.index)
           for (const m of versions[0].media) {
             if (m.type === 'video' && m.source !== 'pic-video') append(m, 0)
           }
       }
+      const remainingMissing = Math.max(0, selected.missing - backfilled)
+      if (remainingMissing)
+        warnings.push(p.author + ' 有 ' + remainingMissing + ' 项媒体未提供可用地址')
+      for (const m of postMedia) media.push({ ...m, index: media.length + 1 })
       return {
         ...details,
         mediaVersion: selected.index,
         mediaVersionTime: selected.time,
         mediaVersionText: selected.index ? selected.text : p.text,
         mediaVersionTextMayBeShort: selected.index ? selected.truncated : !p.full,
+        backfilled,
+        remainingMissing,
         versions: versions.map((v) => ({
           index: v.index,
           time: v.time,
@@ -454,7 +519,7 @@ const WG = (() => {
     const a = parts.at(-1)
     return {
       schema: 1,
-      mediaComplete: parts.every((p) => !p.versions.find((v) => v.index === p.mediaVersion).missing),
+      mediaComplete: parts.every((p) => !p.remainingMissing),
       favoriteId: parts[0].postId,
       postId: a.postId,
       author: a.author,
