@@ -259,6 +259,13 @@
     .bar {
       background: #f8f8f9;
       padding: 10px 16px;
+      flex-wrap: wrap;
+    }
+    #sort {
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 7px;
+      max-width: 150px;
     }
     .right {
       margin-left: auto;
@@ -552,6 +559,18 @@
         </div>
         <div class="row bar">
           <label><input type="checkbox" id="check" />全选</label><small id="count" class="grow"></small
+          ><select id="sort" title="收藏列表与下载排序">
+            <option value="fav-desc">收藏 · 最新优先</option>
+            <option value="fav-asc">收藏 · 最早优先</option>
+            <option value="publish-desc">发布 · 最新优先</option>
+            <option value="publish-asc">发布 · 最早优先</option>
+            <option value="author-asc">作者 · A→Z</option>
+            <option value="author-desc">作者 · Z→A</option>
+            <option value="media-desc">媒体 · 最多优先</option>
+            <option value="media-asc">媒体 · 最少优先</option>
+            <option value="id-desc">ID · 最大优先</option>
+            <option value="id-asc">ID · 最小优先</option>
+          </select
           ><button class="link" id="more">下一页</button>
         </div>
         <div id="list" class="scroll"></div>

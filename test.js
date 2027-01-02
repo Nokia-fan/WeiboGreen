@@ -276,3 +276,39 @@ test('失败与状态不明确分别记录，绝不重复提交', async () => {
     assert.equal(r.calls.length, 1)
   }
 })
+test('收藏夹多维度排序：收藏顺序、发布时间、作者、媒体数、大整数 ID', () => {
+  const mk = (id, mid, favIndex, author, created_at, picCount) => {
+    const pic_infos = {}
+    for (let i = 0; i < picCount; i++) pic_infos['p' + i] = pic(id + '_' + i)
+    return W.favoriteEntry(
+      { user: { screen_name: author, idstr: '1' }, mid, mblogid: id, created_at, text_raw: id, pic_infos },
+      favIndex,
+    )
+  }
+  const items = [
+    mk('newestFav', '90071992547409930', 0, '乙', 'Mon Dec 14 09:00:00 +0800 2026', 1),
+    mk('midFavOld', '90071992547409920', 1, '甲', 'Mon Jan 01 09:00:00 +0800 2024', 3),
+    mk('oldestFavNoDate', '90071992547409925', 2, '丙', null, 0),
+  ]
+  const ids = (by, order) => W.sortFavorites(items, by, order).map((x) => x.id)
+  assert.deepEqual(ids('fav', 'desc'), ['newestFav', 'midFavOld', 'oldestFavNoDate'])
+  assert.deepEqual(ids('fav', 'asc'), ['oldestFavNoDate', 'midFavOld', 'newestFav'])
+  assert.deepEqual(ids('fav-asc'), ['oldestFavNoDate', 'midFavOld', 'newestFav'])
+  assert.deepEqual(ids('reverse'), ['oldestFavNoDate', 'midFavOld', 'newestFav'])
+  assert.deepEqual(ids('oldest'), ['oldestFavNoDate', 'midFavOld', 'newestFav'])
+  assert.deepEqual(ids('publish', 'desc'), ['newestFav', 'midFavOld', 'oldestFavNoDate'])
+  assert.deepEqual(ids('publish', 'asc'), ['midFavOld', 'newestFav', 'oldestFavNoDate'])
+  assert.deepEqual(ids('media', 'desc'), ['midFavOld', 'newestFav', 'oldestFavNoDate'])
+  assert.deepEqual(ids('media', 'asc'), ['oldestFavNoDate', 'newestFav', 'midFavOld'])
+  assert.deepEqual(ids('id', 'desc'), ['newestFav', 'oldestFavNoDate', 'midFavOld'])
+  assert.deepEqual(ids('id', 'asc'), ['midFavOld', 'oldestFavNoDate', 'newestFav'])
+  assert.deepEqual(ids('author', 'asc'), ['丙', '甲', '乙'].map((a) => items.find((x) => x.author === a).id))
+  assert.deepEqual(ids('author', 'desc'), ['乙', '甲', '丙'].map((a) => items.find((x) => x.author === a).id))
+})
+test('parseTimeMs 支持字符串与 10/13 位时间戳', () => {
+  assert.equal(W.parseTimeMs(null), null)
+  assert.equal(W.parseTimeMs(''), null)
+  assert.equal(W.parseTimeMs('1700000000'), 1700000000000)
+  assert.equal(W.parseTimeMs('1700000000000'), 1700000000000)
+  assert.equal(W.stamp('1700000000').length, 8)
+})

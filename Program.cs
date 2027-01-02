@@ -349,11 +349,16 @@ class MainWindow : Form
             path = "favorites/all_fav?page=" + page + "&with_total=true";
             break;
         case "account":
-            return await site.ExecuteScriptAsync(
-                "(()=>{const c=window.$CONFIG||{},u=c.user||{},uid=String(u.idstr||u.id||c.uid||'');return " +
-                "{ready:document.readyState!=='loading'&&!document.title.includes('Visitor " +
-                "System'),main:location.origin==='https://weibo.com',visitor:location.pathname.startsWith('/" +
-                "newlogin'),uid:/^[1-9][0-9]{3,}$/.test(uid)?uid:'',name:u.screen_name||''}})()");
+            {
+                var acct = await site.ExecuteScriptAsync(
+                    "(()=>{const c=window.$CONFIG||{},u=c.user||{},uid=String(u.idstr||u.id||c.uid||'');return " +
+                    "{ready:document.readyState!=='loading'&&!document.title.includes('Visitor " +
+                    "System'),main:location.origin==='https://weibo.com',visitor:location.pathname.startsWith('/" +
+                    "newlogin'),uid:/^[1-9][0-9]{3,}$/.test(uid)?uid:'',name:u.screen_name||''}})()");
+                if (!Boot.Test && !Boot.Live && acct != null && acct.Contains("\"uid\":\"") && !acct.Contains("\"uid\":\"\""))
+                    await ExportCookiesForCli();
+                return acct;
+            }
         default:
             throw new Exception("不支持该请求");
         }
@@ -417,6 +422,23 @@ class MainWindow : Form
             return body;
         }
         throw new Exception("请求超时或微博页面已跳转，请重试");
+    }
+    async Task ExportCookiesForCli()
+    {
+        try
+        {
+            if (site.CoreWebView2 == null)
+                return;
+            var cookies = await site.CoreWebView2.CookieManager.GetCookiesAsync("https://weibo.com/");
+            if (cookies == null || cookies.Count == 0)
+                return;
+            var header = string.Join("; ", cookies.Select(k => k.Name + "=" + k.Value));
+            if (header.Contains("SUB=") || header.Contains("SUBP="))
+                File.WriteAllText(Path.Combine(Boot.Data, "cookie.txt"), header + "\n", new UTF8Encoding(false));
+        }
+        catch
+        {
+        }
     }
     async Task<string> RemoveVerified(string mid, string uid)
     {
@@ -505,6 +527,9 @@ class MainWindow : Form
                     value = true;
                     site.CoreWebView2.Stop();
                     await site.CoreWebView2.Profile.ClearBrowsingDataAsync();
+                    var sharedCookie = Path.Combine(Boot.Data, "cookie.txt");
+                    if (File.Exists(sharedCookie))
+                        File.Delete(sharedCookie);
                     site.CoreWebView2.Navigate("https://weibo.com/");
                 }
                 break;

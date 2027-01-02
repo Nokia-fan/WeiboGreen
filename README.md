@@ -42,6 +42,17 @@
 
 只能保存当前账号可访问的内容。微博没有提供的原图、不可见历史版本或受保护的视频无法保证取得。自动选图依赖接口返回的尺寸和来源，相同尺寸的模糊图建议手动核对。微博网页和接口可能变化。本项目与微博官方无隶属关系，请遵守平台规则并尊重作者权益。
 
+## Linux 绿色版与命令行（CLI）
+
+提供零依赖的 Node.js 便携命令行版本（`cli.js` / `weibogreen`），支持 `--json` 结构化输出、收藏夹多维度排序（收藏顺序 / 发布时间 / 作者 / 媒体数 / ID）与正逆序下载（如 `--sort fav --order asc` 最早收藏优先）。详见 [CLI.md](CLI.md)。
+
+```bash
+node cli.js favorites list --sort fav-asc --limit 20 --json
+node cli.js favorites download --sort fav-asc --limit 20 --dry-run --json
+bash build-linux.sh
+# 产物位于 dist/WeiboGreen-linux-portable.tar.gz
+```
+
 ## 构建与测试
 
 在 Windows x64 上使用 PowerShell 7。构建脚本会下载固定版本的 WebView2 SDK、校验 SHA-256，并调用系统 .NET Framework 编译器。测试使用 Node.js 24。
@@ -49,7 +60,7 @@
 ```powershell
 ./build.ps1
 # 产物位于 dist/WeiboGreen.exe
-node --test test.js
+node --test test.js cli.test.js
 # 构建并在独立资料目录运行桌面测试
 ./verify.ps1
 ```

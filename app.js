@@ -81,6 +81,7 @@ function controls() {
     'unfav',
     'check',
     'login',
+    'sort',
   ])
     $(id).disabled = working
   $('batch').disabled = working || !selected.size
@@ -109,7 +110,8 @@ async function run(task) {
   }
 }
 let favTotal = null,
-  perPage = 20
+  perPage = 20,
+  nextFavIndex = 0
 let mode = 'tabRead',
   accountId = '',
   hasFav = false,
@@ -151,6 +153,7 @@ function resetPrivate() {
   current = null
   over = false
   page = 1
+  nextFavIndex = 0
   accountId = ''
   hasFav = false
   loginKnown = false
@@ -247,9 +250,15 @@ window.addEventListener('resize', () => {
   if (ready && mode === 'tabWeb') webBox()
 })
 
+function currentSort() {
+  const value = $('sort')?.value || 'fav-desc'
+  return WG.parseSort(value)
+}
 function filterList() {
   const term = $('filter').value.trim().toLowerCase()
-  return [...entries.values()].filter((x) => x.search.includes(term))
+  const filtered = [...entries.values()].filter((x) => x.search.includes(term))
+  const s = currentSort()
+  return WG.sortFavorites(filtered, s.by, s.order)
 }
 function counts() {
   const visible = filterList(),
@@ -281,7 +290,11 @@ function showList() {
       counts()
     }
     const body = el('div', null, 'grow')
-    body.append(el('h3', x.author, 'clip'), el('p', x.text || '图片或视频', 'clip'))
+    const meta = x.dateStamp && x.dateStamp !== '未知日期' ? x.dateStamp : ''
+    const head = el('div', null, 'row')
+    head.append(el('h3', x.author, 'clip grow'))
+    if (meta) head.append(el('small', meta))
+    body.append(head, el('p', x.text || '图片或视频', 'clip'))
     row.append(check, body)
     if (x.thumb) {
       const img = el('img', null, 'thumb')
@@ -324,25 +337,21 @@ async function getPage(reset = false, quiet = false) {
     selected.clear()
     over = false
     page = 1
+    nextFavIndex = 0
     $('filter').value = ''
   }
   const batch = []
   let prev = entries.size
   for (let item of data.rows) {
-    let s = item.status || item,
-      id = WG.bid(s)
-    if (!id || +s.deleted) continue
-    let author = s.user?.screen_name || '未知作者',
-      text = WG.raw(s)
-    const pic = Object.values(s.pic_infos || s.retweeted_status?.pic_infos || {})[0]
-    if (!entries.has(id)) batch.push(id)
-    entries.set(id, {
-      id,
-      author,
-      text,
-      thumb: WG.url(pic?.thumbnail?.url || pic?.bmiddle?.url || s.page_info?.page_pic?.url),
-      search: (author + text).toLowerCase(),
-    })
+    const entry = WG.favoriteEntry(item, nextFavIndex++)
+    if (!entry) continue
+    if (!entries.has(entry.id)) {
+      batch.push(entry.id)
+      entries.set(entry.id, entry)
+    } else {
+      const existing = entries.get(entry.id)
+      entries.set(entry.id, { ...entry, favIndex: existing.favIndex })
+    }
   }
   if (data.rows.length && entries.size === prev && data.rows.some((x) => !+x.deleted))
     throw Error('收藏分页重复或格式异常，已暂停')
@@ -482,19 +491,26 @@ async function* scanPages() {
 }
 async function scanMedia() {
   const remove = $('unfav').checked
+  const sort = currentSort()
+  const needsSnapshot = remove || !(sort.by === 'fav' && sort.order === 'desc')
   if (!(await rpc('confirmScan', { remove }))) return
   let ids = scanPages()
-  if (remove) {
+  if (needsSnapshot) {
     const snapshot = []
     try {
       for await (const id of ids) snapshot.push(id)
     } finally {
       showList()
     }
-    ids = snapshot
-    if (!ids.length) {
+    if (!snapshot.length) {
       log('没有可下载的收藏')
       return
+    }
+    if (!(sort.by === 'fav' && sort.order === 'desc')) {
+      const items = snapshot.map((id) => entries.get(id) || { id, favIndex: 0 })
+      ids = WG.sortFavorites(items, sort.by, sort.order).map((x) => x.id)
+    } else {
+      ids = snapshot
     }
   }
   return download(ids, false, true)
@@ -650,13 +666,20 @@ $('all').onclick = () =>
     }
   })
 $('filter').oninput = showList
+$('sort').onchange = showList
 $('check').onchange = () => {
   for (let x of filterList()) $('check').checked ? selected.add(x.id) : selected.delete(x.id)
   showList()
 }
 $('save').onclick = () => run(() => download([current.id], true))
 $('scan').onclick = () => run(scanMedia)
-$('batch').onclick = () => run(() => download([...selected]))
+$('batch').onclick = () =>
+  run(() => {
+    const sort = currentSort()
+    const items = [...selected].map((id) => entries.get(id) || { id, favIndex: 0 })
+    const ordered = WG.sortFavorites(items, sort.by, sort.order).map((x) => x.id)
+    return download(ordered)
+  })
 $('retry').onclick = () => run(() => download([...failed]))
 $('stop').onclick = () => {
   stop = true

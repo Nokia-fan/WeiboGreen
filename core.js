@@ -130,13 +130,124 @@ const WG = (() => {
       )
   }
   const raw = (s) => s.longTextContent_raw || s.longTextContent || s.text_raw || plain(s.text)
+  function parseTimeMs(v) {
+    if (v == null || v === '') return null
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v) || v <= 0) return null
+      return v < 1e12 ? v * 1000 : v
+    }
+    const s = String(v).trim()
+    if (!s) return null
+    if (/^\d{10,13}$/.test(s)) return Number(s) * (s.length === 10 ? 1000 : 1)
+    const d = Date.parse(s)
+    return Number.isNaN(d) ? null : d
+  }
   function stamp(v) {
-    let d = new Date(v ?? NaN)
-    return isNaN(d)
-      ? '未知日期'
-      : d.getFullYear() +
-          String(d.getMonth() + 1).padStart(2, '0') +
-          String(d.getDate()).padStart(2, '0')
+    let ms = parseTimeMs(v)
+    if (ms == null) return '未知日期'
+    let d = new Date(ms)
+    return (
+      d.getFullYear() +
+      String(d.getMonth() + 1).padStart(2, '0') +
+      String(d.getDate()).padStart(2, '0')
+    )
+  }
+  const SORT_OPTIONS = [
+    { value: 'fav-desc', by: 'fav', order: 'desc', label: '收藏顺序 · 最新优先' },
+    { value: 'fav-asc', by: 'fav', order: 'asc', label: '收藏顺序 · 最早优先' },
+    { value: 'publish-desc', by: 'publish', order: 'desc', label: '发布时间 · 最新优先' },
+    { value: 'publish-asc', by: 'publish', order: 'asc', label: '发布时间 · 最早优先' },
+    { value: 'author-asc', by: 'author', order: 'asc', label: '作者 · A→Z' },
+    { value: 'author-desc', by: 'author', order: 'desc', label: '作者 · Z→A' },
+    { value: 'media-desc', by: 'media', order: 'desc', label: '媒体数 · 最多优先' },
+    { value: 'media-asc', by: 'media', order: 'asc', label: '媒体数 · 最少优先' },
+    { value: 'id-desc', by: 'id', order: 'desc', label: '博文 ID · 最大优先' },
+    { value: 'id-asc', by: 'id', order: 'asc', label: '博文 ID · 最小优先' },
+  ]
+  function parseSort(value, order) {
+    if (order === 'asc' || order === 'desc') {
+      const by = ['fav', 'publish', 'author', 'media', 'id'].includes(value) ? value : 'fav'
+      return { by, order }
+    }
+    const raw = String(value || 'fav-desc').trim().toLowerCase()
+    const m = raw.match(/^(fav|publish|author|media|id)[-_](asc|desc)$/)
+    if (m) return { by: m[1], order: m[2] }
+    if (raw === 'reverse' || raw === 'oldest') return { by: 'fav', order: 'asc' }
+    return { by: 'fav', order: 'desc' }
+  }
+  function compareBigIntStr(a, b) {
+    const sa = String(a || '').trim(),
+      sb = String(b || '').trim()
+    const da = /^\d+$/.test(sa),
+      db = /^\d+$/.test(sb)
+    if (da && db) {
+      const ba = BigInt(sa),
+        bb = BigInt(sb)
+      return ba < bb ? -1 : ba > bb ? 1 : 0
+    }
+    if (da !== db) return da ? -1 : 1
+    return sa.localeCompare(sb)
+  }
+  function favoriteEntry(item, favIndex = 0) {
+    const s = item?.status || item || {}
+    const id = bid(s)
+    if (!id || +s.deleted) return null
+    const author = s.user?.screen_name || s.user?.name || '未知作者'
+    const text = raw(s)
+    const pic = Object.values(s.pic_infos || s.retweeted_status?.pic_infos || {})[0]
+    const createdAt = s.created_at || ''
+    const createdMs = parseTimeMs(createdAt)
+    const primaryMedia = extract(s).media
+    const rtMedia = s.retweeted_status && !+s.retweeted_status.deleted ? extract(s.retweeted_status).media : []
+    return {
+      id,
+      mid: mid(s),
+      author,
+      authorId: String(s.user?.idstr || s.user?.id || ''),
+      text,
+      createdAt,
+      createdMs,
+      dateStamp: stamp(createdAt),
+      mediaCount: primaryMedia.length + rtMedia.length,
+      favIndex,
+      thumb: url(pic?.thumbnail?.url || pic?.bmiddle?.url || s.page_info?.page_pic?.url),
+      search: (author + ' ' + text + ' ' + id).toLowerCase(),
+    }
+  }
+  function sortFavorites(items, sortBy = 'fav', order) {
+    const parsed = parseSort(sortBy, order)
+    const by = parsed.by,
+      dir = parsed.order === 'asc' ? 1 : -1
+    const copy = Array.from(items || [])
+    copy.sort((a, b) => {
+      let cmp = 0
+      if (by === 'fav') {
+        const ai = Number.isFinite(a?.favIndex) ? a.favIndex : 0
+        const bi = Number.isFinite(b?.favIndex) ? b.favIndex : 0
+        // favIndex=0 is the newest favorite from page 1.
+        // desc (newest first): smaller favIndex comes first.
+        // asc (oldest first): larger favIndex comes first.
+        return ai === bi ? 0 : (ai - bi) * -dir
+      } else if (by === 'publish') {
+        const am = a?.createdMs ?? parseTimeMs(a?.createdAt)
+        const bm = b?.createdMs ?? parseTimeMs(b?.createdAt)
+        if (am == null && bm == null) cmp = 0
+        else if (am == null) return 1
+        else if (bm == null) return -1
+        else cmp = (am - bm) * dir
+      } else if (by === 'author') {
+        cmp = String(a?.author || '').localeCompare(String(b?.author || ''), 'zh-CN') * dir
+      } else if (by === 'media') {
+        cmp = ((Number(a?.mediaCount) || 0) - (Number(b?.mediaCount) || 0)) * dir
+      } else if (by === 'id') {
+        cmp = compareBigIntStr(a?.mid || a?.id, b?.mid || b?.id) * dir
+      }
+      if (cmp !== 0) return cmp
+      const ai = Number.isFinite(a?.favIndex) ? a.favIndex : 0
+      const bi = Number.isFinite(b?.favIndex) ? b.favIndex : 0
+      return ai - bi
+    })
+    return copy
   }
   function version(s, index) {
     let info = extract(s),
@@ -322,6 +433,25 @@ const WG = (() => {
       capturedAt: new Date().toISOString(),
     }
   }
-  return { favorites, parseId, url, extract, read, plan, raw, mid, bid, sleep, plain, parseAPI }
+  return {
+    favorites,
+    parseId,
+    url,
+    extract,
+    read,
+    plan,
+    raw,
+    mid,
+    bid,
+    sleep,
+    plain,
+    parseAPI,
+    parseTimeMs,
+    stamp,
+    SORT_OPTIONS,
+    parseSort,
+    favoriteEntry,
+    sortFavorites,
+  }
 })()
 if (typeof module !== 'undefined') module.exports = WG
